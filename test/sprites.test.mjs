@@ -133,3 +133,19 @@ test("Cat.qml uses its own namespaced IPC target and never tampers with IpcRegis
   assert.ok(qml.includes("target: root.pluginId"), "ShellIpc must use the plugin's own namespaced target");
   assert.ok(!qml.includes('"file://" + root.assetDir'), "assetDir already includes file:// prefix");
 });
+
+test("CatHintOverlay.qml and manifest.json expose first-run speech bubble safely", () => {
+  const hintQml = readFileSync(join(REPO, "CatHintOverlay.qml"), "utf8");
+  const catQml = readFileSync(join(REPO, "Cat.qml"), "utf8");
+  const manifest = JSON.parse(readFileSync(join(REPO, "manifest.json"), "utf8"));
+
+  assert.ok(hintQml.includes("textFormat: Text.PlainText"), "CatHintOverlay must use Text.PlainText");
+  assert.ok(!hintQml.includes("Process"), "CatHintOverlay must not spawn external processes");
+  assert.ok(!hintQml.includes("IpcRegistry"), "CatHintOverlay must not access IpcRegistry");
+  assert.ok(hintQml.includes("Right-click me to explore more!"), "first-run speech bubble message must be present");
+  assert.ok(hintQml.includes('WlrLayershell.namespace: "io.github.pradeepjung45.navbar-pets-hint"'));
+  assert.ok(catQml.includes("CatHintOverlay"), "Cat.qml must mount CatHintOverlay");
+  assert.ok(catQml.includes("introSeen"), "Cat.qml must persist introSeen via inline settings");
+  assert.ok(catQml.includes("function showHint(): string"), "ShellIpc must expose showHint for testing/replay");
+  assert.match(manifest.description, /right-click/i, "manifest description should inform users to right-click");
+});

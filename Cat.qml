@@ -68,6 +68,11 @@ Item {
       root._shellFileLoaded = true
       root._rawShellJson = String(text() || "")
       root.loadConfigFromFile(root._rawShellJson)
+      root.maybeScheduleIntro()
+    }
+    onLoadFailed: {
+      root._shellFileLoaded = true
+      root.maybeScheduleIntro()
     }
     onFileChanged: reload()
   }
@@ -83,6 +88,9 @@ Item {
   onReadyChanged: {
     if (ready && !root._shellFileLoaded) {
       shellConfigFile.reload()
+    }
+    if (ready) {
+      root.maybeScheduleIntro()
     }
   }
 
@@ -230,6 +238,20 @@ Item {
   readonly property bool rhythm: config.rhythm !== false
   readonly property int stirEvery: Number(config.stirEvery) > 0 ? Number(config.stirEvery) : 150
   readonly property int stirFor: Number(config.stirFor) > 0 ? Number(config.stirFor) : 25
+  readonly property bool introSeen: {
+    var rev = root.configRevision
+    return config.introSeen === true
+  }
+  readonly property bool hasCustomizedBefore: {
+    var rev = root.configRevision
+    if (introSeen) return true
+    if (Array.isArray(config.characters) && config.characters.length > 0) {
+      if (config.characters.length > 1 || String(config.characters[0]) !== "neko") return true
+    }
+    if (config.character && String(config.character) !== "neko") return true
+    if (config.backdrop && String(config.backdrop) !== "none") return true
+    return false
+  }
 
   // Keep the overlay window strictly confined to the bar strip so animals never
   // drop down below the navbar.
@@ -421,10 +443,126 @@ Item {
   }
 
   function openMenuOn(scr, anchor) {
+    root.clearHoverHint()
+    if (root.introActive || !root.introSeen) {
+      root.dismissIntro(true)
+    }
     catMenu.menuScreen = scr ? scr : root.catScreen
     catMenu.anchorPos = isFinite(Number(anchor)) ? Number(anchor) : 200
     catMenu.open = true
     return "ok"
+  }
+
+  // ----------------------------------------- first-run speech & hover hints
+
+  property bool introActive: false
+  property bool _introTriggeredThisRun: false
+  property var introScreen: null
+  property real introAnchorPos: 200
+
+  property var _pendingHoverScreen: null
+  property real _pendingHoverAnchor: 0
+  property string _pendingHoverText: ""
+  property string _pendingHoverKey: ""
+
+  property bool hoverHintActive: false
+  property real hoverHintAnchorPos: 0
+  property string hoverHintText: ""
+
+  Timer {
+    id: introDelayTimer
+    interval: 550
+    repeat: false
+    onTriggered: root.showIntro(false)
+  }
+
+  Timer {
+    id: introAutoHideTimer
+    interval: 15000
+    repeat: false
+    onTriggered: {
+      if (!root.introActive) return
+      if (hintOverlay.bubbleHovered) {
+        interval = 4000
+        restart()
+        return
+      }
+      root.dismissIntro(true)
+    }
+  }
+
+  Timer {
+    id: hoverHintTimer
+    interval: 380
+    repeat: false
+    onTriggered: {
+      if (root._pendingHoverKey !== "" && !catMenu.open && !root.introActive && !root.barHidden) {
+        if (root._pendingHoverScreen) hintOverlay.targetScreen = root._pendingHoverScreen
+        root.hoverHintAnchorPos = root._pendingHoverAnchor
+        root.hoverHintText = root._pendingHoverText
+        root.hoverHintActive = true
+      }
+    }
+  }
+
+  function maybeScheduleIntro() {
+    if (!root.ready || !root._shellFileLoaded || root._introTriggeredThisRun || root.barHidden) return
+    root._introTriggeredThisRun = true
+    if (!root.hasCustomizedBefore) {
+      introDelayTimer.restart()
+    }
+  }
+
+  function showIntro(force) {
+    if (!force && root.hasCustomizedBefore) return "already-seen"
+    if (root.barHidden) return "bar-hidden"
+    var scr = root.catScreen || (Quickshell.screens && Quickshell.screens.length > 0 ? Quickshell.screens[0] : null)
+    if (!scr) return "no-screen"
+    catMenu.open = false
+    root.clearHoverHint()
+    root.introScreen = scr
+    hintOverlay.targetScreen = scr
+    var fallbackAnchor = Math.round((root.vertical ? scr.height : scr.width) * 0.28)
+    root.introAnchorPos = fallbackAnchor
+    root.introActive = true
+    introAutoHideTimer.interval = 15000
+    introAutoHideTimer.restart()
+    root.nudge()
+    return "ok"
+  }
+
+  function dismissIntro(persist) {
+    introDelayTimer.stop()
+    introAutoHideTimer.stop()
+    var wasActive = root.introActive
+    if (wasActive) root.introActive = false
+    if (persist && !root.introSeen) {
+      root.setSettings({ introSeen: true })
+    }
+    if (wasActive) root.nudge()
+  }
+
+  function requestHoverHint(key, scr, anchor, text) {
+    if (catMenu.open || root.introActive || root.barHidden) return
+    root._pendingHoverKey = key
+    root._pendingHoverScreen = scr
+    root._pendingHoverAnchor = anchor
+    root._pendingHoverText = text
+    if (root.hoverHintActive) {
+      if (scr && hintOverlay.targetScreen !== scr) hintOverlay.targetScreen = scr
+      root.hoverHintAnchorPos = anchor
+      root.hoverHintText = text
+    } else {
+      hoverHintTimer.restart()
+    }
+  }
+
+  function clearHoverHint(key) {
+    if (key !== undefined && key !== "" && root._pendingHoverKey !== key) return
+    hoverHintTimer.stop()
+    root._pendingHoverKey = ""
+    root.hoverHintActive = false
+    root.hoverHintText = ""
   }
 
   // --------------------------------------------------------- cursor feed
@@ -474,7 +612,14 @@ Item {
   onMusicPlayingChanged: nudge()
   onChargingChanged: nudge()
   onBarPositionChanged: nudge()
-  onBarHiddenChanged: if (!barHidden) nudge()
+  onBarHiddenChanged: {
+    if (barHidden) {
+      clearHoverHint()
+    } else {
+      nudge()
+      maybeScheduleIntro()
+    }
+  }
 
   readonly property int tickMs: 33
 
@@ -550,6 +695,20 @@ Item {
     id: catMenu
     cat: root
     onChose: function (key, value) { root.setSetting(key, value) }
+  }
+
+  CatHintOverlay {
+    id: hintOverlay
+    cat: root
+    introActive: root.introActive && !catMenu.open
+    introAnchorPos: root.introAnchorPos
+    hoverActive: root.hoverHintActive && !catMenu.open
+    hoverAnchorPos: root.hoverHintAnchorPos
+    hoverText: root.hoverHintText
+    onOpenMenuRequested: function (anchor) {
+      root.openMenuOn(root.introScreen, anchor)
+    }
+    onIntroDismissed: root.dismissIntro(true)
   }
 
   function open(payload) {
@@ -632,6 +791,10 @@ Item {
 
     function openMenu(): string {
       return root.openMenu()
+    }
+
+    function showHint(): string {
+      return root.showIntro(true)
     }
 
     function feed(): string {
@@ -882,6 +1045,35 @@ Item {
             var actor = _ensureActor(charId, i, maxPos)
             var delegate = petRepeater.itemAt(i)
             var hovered = delegate && delegate.hovered === true
+
+            var isIntroLead = root.introActive && i === 0
+              && root.introScreen !== null
+              && window.screenName === String(root.introScreen.name || "")
+
+            if (isIntroLead) {
+              var pettedNow = actor.pettedAt >= 0 && (now - actor.pettedAt) < 2500
+              actor.pose = pettedNow ? "wash" : "stop"
+              actor.bob = false
+              actor.lift = 0
+              actor.settled = true
+              root.introAnchorPos = actor.pos + root.catSize / 2
+
+              if (delegate) {
+                delegate.catPos = actor.pos
+                delegate.catPose = actor.pose
+                delegate.catBob = false
+                delegate.catLift = 0
+                delegate.catSettled = true
+                delegate.animOffset = actor.animOffset
+                delegate.showHeart = now < actor.heartUntil
+                delegate.heartProgress = now < actor.heartUntil ? 1 - (actor.heartUntil - now) / 1000 : 0
+                delegate.showAlert = false
+                delegate.isDancing = false
+                delegate.isSprinting = false
+              }
+              if (now < actor.heartUntil || pettedNow) everyIdle = false
+              continue
+            }
 
             if (foodActive && foodWinner === "" && Math.abs((actor.pos + root.catSize / 2) - foodPos) <= root.catSize * 0.65) {
               foodWinner = charId
@@ -1220,7 +1412,16 @@ Item {
             hoverEnabled: true
             acceptedButtons: Qt.LeftButton | Qt.RightButton
             cursorShape: Qt.PointingHandCursor
+            onContainsMouseChanged: {
+              var hintKey = window.screenName + ":feeder"
+              if (containsMouse) {
+                root.requestHoverHint(hintKey, window.modelData, window.feederPos, "Click: treat · Right-click: menu")
+              } else {
+                root.clearHoverHint(hintKey)
+              }
+            }
             onClicked: function (mouse) {
+              root.clearHoverHint()
               if (mouse.button === Qt.RightButton) {
                 root.openMenuOn(window.modelData, window.feederPos)
                 return
@@ -1456,7 +1657,10 @@ Item {
               && petItem.catPose !== "yawn"
 
             readonly property bool hovered: hitMouse.containsMouse
-            readonly property bool maskActive: window.visible && (catSettled || hovered)
+            readonly property bool isIntroLead: root.introActive && index === 0
+              && root.introScreen !== null
+              && window.screenName === String(root.introScreen.name || "")
+            readonly property bool maskActive: window.visible && (catSettled || hovered || isIntroLead)
             property alias hitBox: hitBoxItem
 
             onMaskActiveChanged: window.maskRevision++
@@ -1648,7 +1852,19 @@ Item {
                 hoverEnabled: true
                 acceptedButtons: Qt.LeftButton | Qt.RightButton
                 cursorShape: Qt.PointingHandCursor
+                onContainsMouseChanged: {
+                  var hintKey = window.screenName + ":pet:" + petItem.modelData
+                  if (containsMouse) {
+                    var anchor = root.vertical
+                      ? sprite.y + sprite.height / 2
+                      : sprite.x + sprite.width / 2
+                    root.requestHoverHint(hintKey, window.modelData, anchor, "Click: pet · Right-click: menu")
+                  } else {
+                    root.clearHoverHint(hintKey)
+                  }
+                }
                 onClicked: function (mouse) {
+                  root.clearHoverHint()
                   if (mouse.button === Qt.RightButton) {
                     var anchor = root.vertical
                       ? sprite.y + sprite.height / 2

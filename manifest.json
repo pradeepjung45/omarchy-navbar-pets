@@ -2,10 +2,10 @@
   "schemaVersion": 1,
   "id": "io.github.pradeepjung45.navbar-pets",
   "name": "Navbar Pets",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "author": "pradeepjung45",
   "license": "MIT",
-  "description": "Colourful pixel-art pets (cats, dogs, rats, pandas, horses, birds, and fairy-tale creatures) with scenic navbar themes, species treats, and autonomous play",
+  "description": "Colourful pixel-art pets (cats, dogs, rats, pandas, horses, birds, and fairy-tale creatures) with scenic navbar themes, treats, and play. Right-click any pet or the bar dot to open the menu.",
   "kinds": [
     "panel"
   ],

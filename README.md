@@ -26,7 +26,8 @@ Requires **Omarchy 4 (Quattro)** or newer and `python3` (already included with O
 omarchy plugin add https://github.com/pradeepjung45/omarchy-navbar-pets.git --enable --yes
 ```
 
-Right-click any settled pet (or the golden **Food Dot** on your bar) to pick multiple companions, drop treats, toss a bouncing ball, or switch navbar themes.
+> [!TIP]
+> **Right-click any settled pet** (or the orange **Food Dot** on your bar) to open the menu — pick from 20 pixel-art pets, switch between 5 scenic navbar themes, drop species treats, or toss a bouncing ball. On first install, the cat greets you with a one-time speech bubble pointing straight to the menu.
 
 ---
 
@@ -114,6 +115,7 @@ Control Navbar Pets from scripts, keybindings, or your terminal via its namespac
 
 ```bash
 omarchy-shell io.github.pradeepjung45.navbar-pets openMenu
+omarchy-shell io.github.pradeepjung45.navbar-pets showHint
 omarchy-shell io.github.pradeepjung45.navbar-pets feed
 omarchy-shell io.github.pradeepjung45.navbar-pets play
 omarchy-shell io.github.pradeepjung45.navbar-pets setCharacters cat-ginger,dog-golden,panda,horse-brown,bird-blue
@@ -179,6 +181,7 @@ Menu choices are saved automatically to your plugin's inline entry in `~/.config
 | `stirEvery` | `150` | Average seconds between brief stirs while sleeping |
 | `stirFor` | `25` | Seconds a stirring pet wanders before curling back up |
 | `monitor` | `"all"` | `"all"` to appear on every connected monitor's bar, `"focused"` to follow focus, or pin an output name |
+| `introSeen` | `false` | Automatically set to `true` after the first-run cat speech bubble is dismissed or the menu is opened |
 | `reactions` | all `true` | Toggle `music`, `charging`, `workspace`, `notification`, and `theme` individually |
 
 ---
@@ -206,6 +209,7 @@ Removing the plugin cleans up its entry in `~/.config/omarchy/shell.json`. It cr
 | `Cat.qml` | Panel overlay, multi-pet tick loop, bouncing ball physics, species particles, backdrop rendering, IPC |
 | `CatSprite.qml` | Frame selection, crisp 16px/32px sheet switching, two-tone & full-RGBA rendering |
 | `CatMenu.qml` | Right-click pet picker, theme switcher, treat/play controls, and toggles |
+| `CatHintOverlay.qml` | One-time first-run cat speech bubble and subtle click-through hover tooltips |
 | `Brain.js` | Pure, QML-free behaviour state machine (fully unit-tested with a deterministic clock) |
 | `Frames.js` | Generated catalog and pose-to-frame index map |
 | `bin/navbar-cat-cursor` | Lightweight read-only Hyprland UNIX socket cursor sampler (~0.03ms/sample, zero `hyprctl` spawns) |
